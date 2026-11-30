@@ -1,5 +1,13 @@
 /**
- * ROX Booking Widget v1.37 - "Try and get you in sooner" (no promise)
+ * ROX Booking Widget v1.38 - "How many systems need maintenance?"
+ *
+ * v1.38 Changes (2026-11-30, server v2.386.0):
+ *   - Bob West booked maintenance for TWO furnaces and got one line item and a 2-hour
+ *     slot. The calendar now asks "How many systems need maintenance? 1 / 2 / 3+"
+ *     (maintenance only). Picking 2+ reloads the calendar with only times that have
+ *     room (2 systems = 3 hours, 3 = 4 hours); the job gets one line item per system.
+ *
+ * v1.37 - "Try and get you in sooner" (no promise)
  *
  * v1.37 Changes (2026-11-27, server v2.364.0):
  *   - Jason: the red "Is your system not working at all?" box and its confirmation now say the
@@ -1404,6 +1412,18 @@
     // v1.30 — 10+ yr maintenance: "Is your furnace not working?" (waitlist waits for the answer)
     const nw = state.availability.notWorkingCheck;
     const nwPending = !!nw && !state._nwAnswered;
+    // v1.38 — "How many systems need maintenance?" (server v2.386.0: one line item per
+    // system; 2 systems = a 3-hour visit, so the calendar keeps only times with room).
+    const sysCount = parseInt(state.data.systemCount, 10) || 1;
+    const sysHtml = (state.data.serviceType === 'maintenance')
+      ? `<div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:12px 14px;margin-bottom:14px;">`
+        + `<div style="font-size:14px;font-weight:700;margin-bottom:8px;color:#0F172A;">How many systems need maintenance?</div>`
+        + `<div style="display:flex;gap:8px;">`
+        + [1, 2, 3].map(n => `<button data-action="set-systems" data-value="${n}" ${state._sysBusy ? 'disabled' : ''} style="flex:1;padding:10px 0;font-size:15px;font-weight:700;border-radius:8px;cursor:pointer;border:2px solid ${sysCount === n ? '#2563EB' : '#CBD5E1'};background:${sysCount === n ? '#EFF6FF' : '#fff'};color:${sysCount === n ? '#1D4ED8' : '#334155'};">${n === 3 ? '3+' : n}</button>`).join('')
+        + `</div>`
+        + (sysCount >= 2 ? `<div style="font-size:12px;margin-top:8px;color:#475569;">Each system is its own maintenance visit charge, and we\u2019ll set aside about ${sysCount + 1} hours.</div>` : '')
+        + `</div>`
+      : '';
     const nwHtml = nwPending
       ? `<div style="background:#FEF2F2;border:1px solid #FCA5A5;border-radius:10px;padding:14px 16px;margin-bottom:14px;color:#7F1D1D;">`
         + `<div style="font-size:15px;font-weight:700;margin-bottom:6px;">${escapeHtml(nw.question || 'Is your system not working?')}</div>`
@@ -1533,7 +1553,7 @@
 
     const furtherOutHtml = `<div style="text-align:center; margin-top:16px; padding-top:12px; border-top:1px solid ${THEME.colors.cardBorder};">${canNext ? `<button data-action="cal-next" style="display:inline-flex; align-items:center; gap:6px; padding:10px 24px; background:${THEME.colors.primaryLight}; border:1.5px solid ${THEME.colors.primaryBorder}; border-radius:8px; color:${THEME.colors.primary}; font-size:14px; font-weight:600; cursor:pointer; margin-bottom:12px; transition:all 0.2s ease;">View More Dates \u2192</button><br>` : ''}<button data-action="book-further-out" style="background:none; border:none; color:${THEME.colors.textMuted}; font-size:13px; cursor:pointer; padding:8px 0;">Need to book further out? Send us a request \u2192</button></div>`;
     const pricingHtml = getPricingBanner();
-    return `<div class="rxb-card"><div class="rxb-card-title">Pick a Date & Time</div><div class="rxb-card-subtitle">Select an available day, then choose a time slot</div>${prioHtml}${nwHtml}${waitHtml}${soonerHtml}${pricingHtml}${errorHtml}<div class="rxb-calendar"><div class="rxb-cal-header"><button class="rxb-cal-nav-btn" data-action="cal-prev" ${!canPrev ? 'disabled' : ''}>\u2039</button><div class="rxb-cal-title">${monthName}</div><button class="rxb-cal-nav-btn" data-action="cal-next" ${!canNext ? 'disabled' : ''}>\u203A</button></div><div class="rxb-cal-grid">${daysHtml}</div></div>${slotsHtml}${furtherOutHtml}${renderNav(true, !!state.data.selectedSlot)}</div>`;
+    return `<div class="rxb-card"><div class="rxb-card-title">Pick a Date & Time</div><div class="rxb-card-subtitle">Select an available day, then choose a time slot</div>${prioHtml}${sysHtml}${nwHtml}${waitHtml}${soonerHtml}${pricingHtml}${errorHtml}<div class="rxb-calendar"><div class="rxb-cal-header"><button class="rxb-cal-nav-btn" data-action="cal-prev" ${!canPrev ? 'disabled' : ''}>\u2039</button><div class="rxb-cal-title">${monthName}</div><button class="rxb-cal-nav-btn" data-action="cal-next" ${!canNext ? 'disabled' : ''}>\u203A</button></div><div class="rxb-cal-grid">${daysHtml}</div></div>${slotsHtml}${furtherOutHtml}${renderNav(true, !!state.data.selectedSlot)}</div>`;
   }
 
   // ── v1.19 — ESTIMATE SUBJECT ─────────────────────────────────────────────
@@ -2509,6 +2529,20 @@
         if (/^PCC Annual Maintenance/.test(state.data.issue || '')) state.data.issue = '';   // they describe the problem next
         state.data.selectedDate = null; state.data.selectedSlot = null;
         state.path = pathFor('repair', state.data.customerType);
+        state.availability = null;
+        loadAvailability();
+        break;
+      }
+      // ── v1.38 "HOW MANY SYSTEMS?" (maintenance) ─────
+      case 'set-systems': {
+        const n = Math.max(1, Math.min(3, parseInt(value, 10) || 1));
+        if (n === (parseInt(state.data.systemCount, 10) || 1) || state._sysBusy) break;
+        state._sysBusy = true;
+        state.data.systemCount = n;
+        state.data.selectedDate = null; state.data.selectedSlot = null;
+        render();
+        await updateSession({ systemCount: n });   // awaited: /availability reads it
+        state._sysBusy = false;
         state.availability = null;
         loadAvailability();
         break;
