@@ -841,10 +841,15 @@
       // If viewQuote mode, pre-fill form data and start at results step
       const initialFd = useMemo(() => {
         if (viewQuoteMode) {
+          // Support both new params (st/hs = catalog keys) and old params (systemType/homeSize = display labels)
+          const sysLabelMap = { "Furnace + A/C": "furnace_ac", "Furnace + Heat Pump": "furnace_hp", "Furnace Only": "furnace_only", "A/C Only": "ac_only" };
+          const sizeLabelMap = { "Small-Mid (0–1,400 sq.ft.)": "small_mid", "Medium (1,400–1,800 sq.ft.)": "medium", "Mid-Large (1,800–2,400 sq.ft.)": "mid_large", "Large (2,400+ sq.ft.)": "large" };
+          const rawSys = urlParams.get("st") || urlParams.get("systemType") || "furnace_ac";
+          const rawSize = urlParams.get("hs") || urlParams.get("homeSize") || "large";
           return {
             fullName: urlParams.get("name") || "Customer",
-            systemType: urlParams.get("st") || "furnace_ac",
-            homeSize: urlParams.get("hs") || "large",
+            systemType: sysLabelMap[rawSys] || rawSys,
+            homeSize: sizeLabelMap[rawSize] || rawSize,
           };
         }
         return {};
