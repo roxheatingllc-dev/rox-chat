@@ -263,6 +263,13 @@
       .pay-tab:hover { border-color: #bbb; color: #333; }
       .pay-tab.active { background: ${CONFIG.brandColor}; border-color: ${CONFIG.brandColor}; color: white; }
       .pay-note { font-size: 12px; color: #999; margin-bottom: 16px; }
+      .hp-banner { background: linear-gradient(135deg, #E8F5E9, #E3F2FD); border: 2px solid #81C784; border-radius: 12px; padding: 20px; margin-bottom: 24px; position: relative; text-align: left; max-width: 680px; }
+      .hp-banner-close { position: absolute; top: 8px; right: 12px; background: none; border: none; font-size: 16px; color: #999; cursor: pointer; }
+      .hp-banner-icon { font-size: 28px; margin-bottom: 8px; }
+      .hp-banner-text { font-size: 14px; color: #333; line-height: 1.5; margin-bottom: 12px; }
+      .hp-banner-text strong { color: #2E7D32; }
+      .hp-banner-btn { background: #2E7D32; color: white; border: none; padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; font-family: 'DM Sans', sans-serif; transition: background 0.2s; }
+      .hp-banner-btn:hover { background: #1B5E20; }
       .sl { width: 100%; border-top: 1px solid #eee; padding-top: 16px; margin-top: 8px; }
       .sr { display: flex; justify-content: space-between; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid #f0f0f0; }
       .sr:last-child { border-bottom: none; }
@@ -473,10 +480,31 @@
     // RESULTS
     // ============================================================
     function S9({ data, onSchedule }) {
-      const cat = EQUIPMENT_CATALOG[data.systemType || "furnace_ac"]?.[data.homeSize || "large"] || EQUIPMENT_CATALOG.furnace_ac.large;
+      const sysType = data.systemType || "furnace_ac";
+      const homeSize = data.homeSize || "large";
+      const cat = EQUIPMENT_CATALOG[sysType]?.[homeSize] || EQUIPMENT_CATALOG.furnace_ac.large;
       const tiers = [{ key: "good", label: "Good", d: cat.good }, { key: "better", label: "Better", d: cat.better }, { key: "best", label: "Best", d: cat.best, hl: true }];
       const [payMode, setPayMode] = useState("monthly120");
+      const [showHpBanner, setShowHpBanner] = useState(true);
+
+      // Show heat pump cross-sell banner for A/C system types
+      const isAcType = sysType === "furnace_ac" || sysType === "ac_only";
+      const hpType = sysType === "ac_only" ? "furnace_hp" : "furnace_hp";
+      const hpCat = isAcType ? EQUIPMENT_CATALOG[hpType]?.[homeSize] : null;
+      const hpBestMonthly = hpCat?.best?.monthlyPrice;
+
       return (<div className="sc" key="s9"><Av /><h1 className="st">Results</h1>
+        {isAcType && showHpBanner && hpCat && (
+          <div className="hp-banner">
+            <button className="hp-banner-close" onClick={() => setShowHpBanner(false)}>{"✕"}</button>
+            <div className="hp-banner-icon">{"\u{1F331}"}</div>
+            <div className="hp-banner-text">
+              <strong>Did you know?</strong> A heat pump can heat AND cool your home — and with available energy rebates, it can cost the same as a new A/C.
+              {hpBestMonthly && <span> Top-tier heat pump systems start as low as <strong>${hpBestMonthly.toFixed(2)}/mo</strong>.</span>}
+            </div>
+            <button className="hp-banner-btn" onClick={() => onSchedule("hp_crosssell")}>View Heat Pump Options {"→"}</button>
+          </div>
+        )}
         <div className="pay-tabs">
           <button className={`pay-tab ${payMode === "cash" ? "active" : ""}`} onClick={() => setPayMode("cash")}>Cash Price</button>
           <button className={`pay-tab ${payMode === "monthly18" ? "active" : ""}`} onClick={() => setPayMode("monthly18")}>0% for 18 Mo</button>
@@ -898,6 +926,11 @@
       }, [fd.phone]);
 
       const handleSch = useCallback(async (t) => {
+        // Handle heat pump cross-sell — switch system type and stay on results
+        if (t === "hp_crosssell") {
+          setFd((prev) => ({ ...prev, systemType: "furnace_hp" }));
+          return;
+        }
         setTier(t); setBkErr(null);
         try {
           const sess = await bookingPost("/start", { tenantId: CONFIG.tenantId });
