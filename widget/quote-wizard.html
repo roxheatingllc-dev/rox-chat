@@ -489,9 +489,11 @@
 
       // Show heat pump cross-sell banner for A/C system types
       const isAcType = sysType === "furnace_ac" || sysType === "ac_only";
-      const hpType = sysType === "ac_only" ? "furnace_hp" : "furnace_hp";
-      const hpCat = isAcType ? EQUIPMENT_CATALOG[hpType]?.[homeSize] : null;
+      const hpCat = isAcType ? EQUIPMENT_CATALOG.furnace_hp?.[homeSize] : null;
       const hpBestMonthly = hpCat?.best?.monthlyPrice;
+      const acOnlyMsg = sysType === "ac_only"
+        ? "A heat pump replaces your A/C and provides efficient heating too — one system that does both. With available energy rebates, it can cost the same as a new A/C."
+        : "A heat pump can heat AND cool your home — and with available energy rebates, a Furnace + Heat Pump system can cost the same as Furnace + A/C.";
 
       return (<div className="sc" key="s9"><Av /><h1 className="st">Results</h1>
         {isAcType && showHpBanner && hpCat && (
@@ -499,7 +501,7 @@
             <button className="hp-banner-close" onClick={() => setShowHpBanner(false)}>{"✕"}</button>
             <div className="hp-banner-icon">{"\u{1F331}"}</div>
             <div className="hp-banner-text">
-              <strong>Did you know?</strong> A heat pump can heat AND cool your home — and with available energy rebates, it can cost the same as a new A/C.
+              <strong>Did you know?</strong> {acOnlyMsg}
               {hpBestMonthly && <span> Top-tier heat pump systems start as low as <strong>${hpBestMonthly.toFixed(2)}/mo</strong>.</span>}
             </div>
             <button className="hp-banner-btn" onClick={() => onSchedule("hp_crosssell")}>View Heat Pump Options {"→"}</button>
