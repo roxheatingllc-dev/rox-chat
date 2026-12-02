@@ -258,6 +258,11 @@
       .pv { font-size: 20px; font-weight: 700; color: ${CONFIG.brandColor}; margin-bottom: 4px; }
       .pv span { font-size: 14px; font-weight: 400; color: #888; }
       .cp { font-size: 13px; color: #888; margin-bottom: 16px; }
+      .pay-tabs { display: flex; gap: 8px; margin-bottom: 24px; justify-content: center; flex-wrap: wrap; }
+      .pay-tab { padding: 10px 18px; border-radius: 24px; border: 2px solid #ddd; background: white; font-size: 13px; font-weight: 600; color: #666; cursor: pointer; font-family: 'DM Sans', sans-serif; transition: all 0.2s; }
+      .pay-tab:hover { border-color: #bbb; color: #333; }
+      .pay-tab.active { background: ${CONFIG.brandColor}; border-color: ${CONFIG.brandColor}; color: white; }
+      .pay-note { font-size: 12px; color: #999; margin-bottom: 16px; }
       .sl { width: 100%; border-top: 1px solid #eee; padding-top: 16px; margin-top: 8px; }
       .sr { display: flex; justify-content: space-between; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid #f0f0f0; }
       .sr:last-child { border-bottom: none; }
@@ -470,21 +475,51 @@
     function S9({ data, onSchedule }) {
       const cat = EQUIPMENT_CATALOG[data.systemType || "furnace_ac"]?.[data.homeSize || "large"] || EQUIPMENT_CATALOG.furnace_ac.large;
       const tiers = [{ key: "good", label: "Good", d: cat.good }, { key: "better", label: "Better", d: cat.better }, { key: "best", label: "Best", d: cat.best, hl: true }];
-      return (<div className="sc" key="s9"><Av /><h1 className="st">Results</h1><div className="resg">{tiers.map((t) => <ResCard key={t.key} tier={t} onSchedule={() => onSchedule(t.key)} />)}</div></div>);
+      const [payMode, setPayMode] = useState("monthly120");
+      return (<div className="sc" key="s9"><Av /><h1 className="st">Results</h1>
+        <div className="pay-tabs">
+          <button className={`pay-tab ${payMode === "cash" ? "active" : ""}`} onClick={() => setPayMode("cash")}>Cash Price</button>
+          <button className={`pay-tab ${payMode === "monthly18" ? "active" : ""}`} onClick={() => setPayMode("monthly18")}>0% for 18 Mo</button>
+          <button className={`pay-tab ${payMode === "monthly120" ? "active" : ""}`} onClick={() => setPayMode("monthly120")}>120 Mo Financing</button>
+        </div>
+        <div className="resg">{tiers.map((t) => <ResCard key={t.key} tier={t} payMode={payMode} onSchedule={() => onSchedule(t.key)} />)}</div></div>);
     }
 
-    function ResCard({ tier, onSchedule }) {
+    function ResCard({ tier, payMode, onSchedule }) {
       const [exp, setExp] = useState(false);
       const d = tier.d;
       const features = [d.scope && { l: "Scope of Work", v: d.scope }, d.warranty && { l: "Warranty", v: d.warranty }, d.sound && { l: "Sound Level", v: d.sound }, d.comfort && { l: "Comfort Level", v: d.comfort }, d.energy && { l: "Energy Bills", v: d.energy }].filter(Boolean);
+
+      // Calculate price based on payment mode
+      let priceLabel, priceValue, priceSuffix, priceNote;
+      if (payMode === "cash") {
+        priceLabel = "Cash Price:";
+        priceValue = "$" + d.cashPrice.toLocaleString();
+        priceSuffix = "";
+        priceNote = "One-time payment";
+      } else if (payMode === "monthly18") {
+        const total18 = d.cashPrice * 1.05; // 5% added
+        const mo18 = total18 / 18;
+        priceLabel = "Monthly Price:";
+        priceValue = "$" + mo18.toFixed(2);
+        priceSuffix = "/mo";
+        priceNote = "0% APR for 18 months · Total: $" + total18.toLocaleString();
+      } else {
+        priceLabel = "Monthly Price:";
+        priceValue = "as low as $" + d.monthlyPrice.toFixed(2);
+        priceSuffix = "/mo";
+        priceNote = CONFIG.financingTermMonths + " months at " + CONFIG.financingAPR + "% APR";
+      }
+
       return (
         <div className={`resc ${tier.hl ? "hl" : ""}`}>
           <div className="tl">{tier.label}</div>
           {d.imageUrl ? <img className="eq-img" src={d.imageUrl} alt={d.name} /> : <div className="eq-icon">{"\u{1F3E0}"}</div>}
           <div className="en">{d.name}</div>
           {d.stage && <div className="es">{d.stage}</div>}
-          {CONFIG.showMonthlyPrice && <><div className="pl">Monthly Price:</div><div className="pv">as low as ${d.monthlyPrice.toFixed(2)}<span>/mo</span>{" "}<Ii tooltip={`${CONFIG.financingTermMonths} months at ${CONFIG.financingAPR}% APR`} /></div></>}
-          {CONFIG.showCashPrice && <div className="cp">Cash Price: ${d.cashPrice.toLocaleString()}</div>}
+          <div className="pl">{priceLabel}</div>
+          <div className="pv">{priceValue}<span>{priceSuffix}</span></div>
+          <div className="pay-note">{priceNote}</div>
           <div className="sl">
             {d.seer2 !== "N/A" && <div className="sr"><div className="slbl">SEER2 <Ii tooltip="Seasonal Energy Efficiency Ratio" /></div><div className="sval">{d.seer2}</div></div>}
             {d.hspf2 !== "N/A" && <div className="sr"><div className="slbl">HSPF2 <Ii tooltip="Heating Seasonal Performance Factor" /></div><div className="sval">{d.hspf2}</div></div>}
