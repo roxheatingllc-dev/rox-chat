@@ -798,19 +798,33 @@
     // MAIN WIZARD
     // ============================================================
     function HVACQuoteWizard() {
-      // Detect ?book=true URL parameter for direct booking mode
-      const bookMode = useMemo(() => {
-        const params = new URLSearchParams(window.location.search);
-        return params.get("book") === "true";
-      }, []);
+      // Detect URL parameters for direct booking or view-quote mode
+      const urlParams = useMemo(() => new URLSearchParams(window.location.search), []);
+      const bookMode = useMemo(() => urlParams.get("book") === "true", [urlParams]);
+      const viewQuoteMode = useMemo(() => urlParams.get("viewQuote") === "true", [urlParams]);
 
-      const [step, setStep] = useState(0);
-      const [fd, setFd] = useState({});
+      // If viewQuote mode, pre-fill form data and start at results step
+      const initialFd = useMemo(() => {
+        if (viewQuoteMode) {
+          return {
+            fullName: urlParams.get("name") || "Customer",
+            systemType: urlParams.get("st") || "furnace_ac",
+            homeSize: urlParams.get("hs") || "large",
+          };
+        }
+        return {};
+      }, [viewQuoteMode, urlParams]);
+
+      const [step, setStep] = useState(() => {
+        if (viewQuoteMode) return 7; // "results" index in QUOTE_STEPS
+        return 0;
+      });
+      const [fd, setFd] = useState(initialFd);
       const [tier, setTier] = useState(null);
       const [bk, setBk] = useState(null);
       const [conf, setConf] = useState(null);
       const [bkErr, setBkErr] = useState(null);
-      const [leadSent, setLeadSent] = useState(false);
+      const [leadSent, setLeadSent] = useState(viewQuoteMode);
       const [showHelp, setShowHelp] = useState(false);
 
       const QUOTE_STEPS = ["lead", "address", "systemType", "homeSize", "unitLocation", "review", "loading", "results", "liveCalendar", "confirmBooking", "thankYou"];

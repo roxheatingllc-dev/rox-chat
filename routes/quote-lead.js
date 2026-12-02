@@ -103,13 +103,18 @@ router.post('/', async (req, res) => {
     const apr = lead.financingAPR || 10.95;
     const financingLine = termMonths + ' months @ ' + apr + '% APR';
 
-    // Build a "view what customer saw" link with their selections pre-filled
+    // Build a "view what customer saw" link that jumps straight to results
     const wizardBaseUrl = 'https://rox-chat-production.up.railway.app/widget/quote-wizard.html';
+    // Reverse-map display labels back to catalog keys
+    const sysTypeMap = { 'Furnace + A/C': 'furnace_ac', 'Furnace + Heat Pump': 'furnace_hp', 'Furnace Only': 'furnace_only', 'A/C Only': 'ac_only' };
+    const homeSizeMap = { 'Small-Mid (0–1,400 sq.ft.)': 'small_mid', 'Medium (1,400–1,800 sq.ft.)': 'medium', 'Mid-Large (1,800–2,400 sq.ft.)': 'mid_large', 'Large (2,400+ sq.ft.)': 'large' };
+    const sysKey = sysTypeMap[lead.systemType] || lead.systemType || '';
+    const sizeKey = homeSizeMap[lead.homeSize] || lead.homeSize || '';
     const viewParams = new URLSearchParams({
       viewQuote: 'true',
       name: lead.name || '',
-      systemType: lead.systemType || '',
-      homeSize: lead.homeSize || '',
+      st: sysKey,
+      hs: sizeKey,
     });
     const viewQuoteUrl = wizardBaseUrl + '?' + viewParams.toString();
 
