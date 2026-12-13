@@ -181,6 +181,19 @@
     ];
     const SIZE_LABELS = { small_mid: "Small-Mid (0\u20131,400 sq.ft.)", medium: "Medium (1,400\u20131,800 sq.ft.)", mid_large: "Mid-Large (1,800\u20132,400 sq.ft.)", large: "Large (2,400+ sq.ft.)" };
     const TIER_LABELS = { good: "Good", better: "Better", best: "Best" };
+    // Every option the customer was shown, whatever the tiers are called. "Heat
+    // Pump Only" has one option ("single"), not good/better/best, so the lead
+    // email used to arrive with every price blank (John Herrel, 2026-12-13).
+    const tierList = (cat) => ["good", "better", "best", "single"].filter((k) => cat && cat[k]).map((k) => {
+      const d = cat[k];
+      return {
+        key: k, label: k === "single" ? "Heat Pump" : TIER_LABELS[k],
+        name: d.name, stage: d.stage, monthly: d.monthlyPrice, cash: d.cashPrice,
+        seer2: d.seer2, hspf2: d.hspf2, afue: d.afue,
+        priceBeforeRebates: d.priceBeforeRebates || null,
+        rebatesTotal: Array.isArray(d.rebates) ? d.rebates.reduce((a, r) => a + (Number(r.amount) || 0), 0) : null,
+      };
+    });
 
     // ============================================================
     // BOOKING API HELPERS
@@ -734,6 +747,7 @@
             systemType: sysLabel[formData.systemType] || formData.systemType,
             homeSize: SIZE_LABELS[formData.homeSize] || formData.homeSize,
             unitLocation: formData.unitLocation,
+            options: tierList(cat),
             goodMonthly: cat.good?.monthlyPrice,
             betterMonthly: cat.better?.monthlyPrice,
             bestMonthly: cat.best?.monthlyPrice,
@@ -772,7 +786,7 @@
       try {
         const sysLabel = {}; SYSTEM_TYPES.forEach(s => sysLabel[s.id] = s.label);
         const cat = EQUIPMENT_CATALOG[formData.systemType || "furnace_ac"]?.[formData.homeSize || "large"] || EQUIPMENT_CATALOG.furnace_ac.large;
-        const eq = cat[selectedTier] || cat.good;
+        const eq = cat[selectedTier] || cat.single || cat.good || {};
         await fetch(`${BOOKING_API.replace("/api/booking", "/api/quote-lead")}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -796,6 +810,7 @@
             afue: eq.afue,
             stage: eq.stage,
             appointmentTime: slotLabel,
+            options: tierList(cat),
             goodMonthly: cat.good?.monthlyPrice,
             betterMonthly: cat.better?.monthlyPrice,
             bestMonthly: cat.best?.monthlyPrice,
