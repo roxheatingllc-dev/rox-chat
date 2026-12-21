@@ -65,6 +65,13 @@ app.use(cors({
 // ========================================
 app.use(express.json({ limit: '16kb' }));
 
+// 2026-12-21 — crawlers (mostly the Sogou spider) were clicking through the chat
+// ~25 times a day and showing up as abandoned chats. robots.txt asks them to stay
+// off /api/; blockCrawlers turns away the ones that ignore it. See services/bot-guard.js.
+const botGuard = require('./services/bot-guard');
+app.get('/robots.txt', (req, res) => res.type('text/plain').send(botGuard.ROBOTS_TXT));
+app.use('/api', botGuard.blockCrawlers);
+
 // ========================================
 // STATIC FILES
 // ========================================
