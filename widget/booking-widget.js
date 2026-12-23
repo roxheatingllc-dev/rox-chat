@@ -1,5 +1,14 @@
 /**
- * ROX Booking Widget v1.38 - "How many systems need maintenance?"
+ * ROX Booking Widget v1.39 - Out-of-area Club member: "a team member will reach out"
+ *
+ * v1.39 Changes (2026-12-23, server v2.406.64):
+ *   - Francine Smith (Silver Club, Westminster 80021 — outside the service area) booked a tune-up
+ *     online. Jason: a Club member outside the area is told a team member will reach out, and the
+ *     office is posted in Slack to call them. When /availability returns outOfAreaMember, the
+ *     calendar step shows "We're On It, <name>!" with that message instead of times.
+ *     (An older cached widget shows "No available times — please call us", which is still safe.)
+ *
+ * v1.38 - "How many systems need maintenance?"
  *
  * v1.38 Changes (2026-11-30, server v2.386.0):
  *   - Bob West booked maintenance for TWO furnaces and got one line item and a 2-hour
@@ -1383,6 +1392,17 @@
       return `<div class="rxb-card"><div class="rxb-loading"><div class="rxb-spinner"></div><div class="rxb-loading-text">Checking available times...</div></div></div>`;
     }
     const errorHtml = state.error ? `<div class="rxb-error">${state.error}</div>` : '';
+    // v1.39 — out-of-area Club member: no times, the office will call.
+    if (state.availability && state.availability.outOfAreaMember) {
+      const C = THEME.colors;
+      const fn = state.data.firstName || (state.data.name ? state.data.name.split(/\s+/)[0] : '');
+      return `<div class="rxb-card"><div class="rxb-success">`
+        + `<div class="rxb-success-icon">\u2713</div>`
+        + `<h3 style="color:${C.text}">We're On It${fn ? ', ' + escapeHtml(fn) : ''}!</h3>`
+        + `<p style="color:${C.textSecondary}">${escapeHtml(state.availability.outOfAreaMember.message || '')}</p>`
+        + `<p style="margin-top:12px;font-size:14px;color:${C.textSecondary}">You don't need to do anything. Questions? Call us at <strong>${CONFIG.companyPhone}</strong>.</p>`
+        + `</div></div>`;
+    }
     if (!state.availability || state.availability.availableDays.length === 0) {
       const pricingHtml = getPricingBanner();
       return `<div class="rxb-card"><div class="rxb-card-title">Pick a Date & Time</div>${pricingHtml}${errorHtml}<div style="text-align:center; padding: 30px 0;"><p style="font-size: 16px; margin-bottom: 12px;">No available times found in the next 4 weeks.</p><p style="font-size: 14px; color: ${THEME.colors.textSecondary}; margin-bottom: 20px;">Please call us at <strong>${CONFIG.companyPhone}</strong> and we'll find a time that works.</p><button class="rxb-next-btn" style="width:100%" data-action="book-further-out">\uD83D\uDCE9 Send a Request for a Later Date</button></div>${renderNav(true, false)}</div>`;
