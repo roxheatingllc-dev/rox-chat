@@ -1,5 +1,23 @@
 /**
- * ROX Booking Widget v1.39 - Out-of-area Club member: "a team member will reach out"
+ * ROX Booking Widget v1.40 - Readable by AI assistants and screen readers
+ *
+ * v1.40 Changes (2026-12-25):
+ *   - JASON: "so AI assistants and screen readers can fill it in reliably ... if a customer tells ChatGPT, Claude or
+ *     Gemini 'book a service call with ROX for me,' the AI can complete the booking without guessing." Nothing on screen
+ *     changes. After every render, a11yEnhance():
+ *       · ties each visible label to its box (<label for>), required + aria-required on required fields, autocomplete
+ *         hints (given-name, family-name, tel, email, street-address, address-level2, postal-code);
+ *       · choice steps get role="group" named by the step question; the picked card / slot / day gets aria-pressed;
+ *         every button is type="button";
+ *       · errors: aria-invalid + aria-describedby on the field(s) the message is about;
+ *       · a polite live region announces each new step title, errors, and the confirmation.
+ *     Slot buttons are named with the full day, date and window ("Tuesday, December 29, 8:00 AM – 10:00 AM"); calendar
+ *     days are named with their full date, and days with no openings stay disabled.
+ *   - URL preselect: ?service=repair|estimate|maintenance|message and ?customer=new|existing skip those first steps.
+ *     Unknown values are ignored (step 1 as usual). Not used in reschedule mode.
+ *   - The confirmation card is role="status" and carries a full sentence with the date and time.
+ *
+ * v1.39 - Out-of-area Club member: "a team member will reach out"
  *
  * v1.39 Changes (2026-12-23, server v2.406.64):
  *   - Francine Smith (Silver Club, Westminster 80021 — outside the service area) booked a tune-up
@@ -1057,6 +1075,126 @@
     return flow.length;
   }
 
+  // ── v1.40 — AI assistants / screen readers ─────────────────────────────
+  const A11Y_REQUIRED = { 'rxb-phone': 1, 'rxb-first-name': 1, 'rxb-last-name': 1, 'rxb-contact-phone': 1, 'rxb-street': 1, 'rxb-city': 1,
+    'rxb-zip': 1, 'rxb-email': 1, 'rxb-message': 1, 'rxb-rl-phone': 1, 'rxb-rl-code': 1 };
+  const A11Y_AUTOCOMPLETE = { 'rxb-phone': 'tel', 'rxb-contact-phone': 'tel', 'rxb-rl-phone': 'tel', 'rxb-first-name': 'given-name',
+    'rxb-last-name': 'family-name', 'rxb-email': 'email', 'rxb-street': 'street-address', 'rxb-city': 'address-level2', 'rxb-zip': 'postal-code',
+    'rxb-exit-first-name': 'given-name', 'rxb-exit-last-name': 'family-name', 'rxb-exit-phone': 'tel' };
+  let liveRegion = null, _lastAnnounced = '';
+  function fullDateLabel(iso) {
+    try { return new Date(iso).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'America/Denver' }); } catch (e) { return ''; }
+  }
+  function slotA11yLabel(s, dayData) {
+    const day = (s && s.start) ? fullDateLabel(s.start) : ((dayData && dayData.displayDate) || '');
+    if (s && s.tentative) return day + ', ' + (s.formatted || 'time to be confirmed') + ' (we will call to confirm the time)';
+    try {
+      const fmt = (d) => new Date(d).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'America/Denver' });
+      return day + ', ' + fmt(s.start) + ' \u2013 ' + fmt(s.end);
+    } catch (e) { return day + ', ' + ((s && s.formatted) || ''); }
+  }
+  function announce(text) {
+    if (!liveRegion || !text || text === _lastAnnounced) return;
+    _lastAnnounced = text;
+    liveRegion.textContent = '';
+    setTimeout(function () { if (liveRegion) liveRegion.textContent = text; }, 50);
+  }
+  // which fields an error message is about (the rest of the card is left alone)
+  function errorTargets(msg, card) {
+    const m = String(msg || '').toLowerCase(), q = (id) => card.querySelector('#' + id);
+    const pick = [];
+    if (/first name/.test(m)) pick.push(q('rxb-first-name'));
+    if (/last name/.test(m)) pick.push(q('rxb-last-name'));
+    if (/phone/.test(m)) pick.push(q('rxb-contact-phone'), q('rxb-phone'), q('rxb-rl-phone'));
+    if (/email/.test(m)) pick.push(q('rxb-email'));
+    if (/zip/.test(m)) pick.push(q('rxb-zip'));
+    if (/address/.test(m)) ['rxb-street', 'rxb-city', 'rxb-zip'].forEach(function (id) { const el = q(id); if (el && !String(el.value || '').trim()) pick.push(el); });
+    if (/consent/.test(m)) pick.push(q('rxb-tcpa'));
+    if (/message/.test(m)) pick.push(q('rxb-message'));
+    if (/code/.test(m)) pick.push(q('rxb-rl-code'));
+    return pick.filter(Boolean);
+  }
+  function a11yEnhance() {
+    if (!root) return;
+    // labels ↔ boxes, required, autocomplete
+    root.querySelectorAll('.rxb-field').forEach(function (f) {
+      const label = f.querySelector('label.rxb-label');
+      const ctl = f.querySelector('input, select, textarea');
+      if (label && ctl && ctl.id && !label.htmlFor) label.htmlFor = ctl.id;
+    });
+    root.querySelectorAll('input, select, textarea').forEach(function (ctl) {
+      const id = ctl.id || '';
+      if (A11Y_AUTOCOMPLETE[id]) ctl.setAttribute('autocomplete', A11Y_AUTOCOMPLETE[id]);
+      if (A11Y_REQUIRED[id]) { ctl.required = true; ctl.setAttribute('aria-required', 'true'); }
+      if (!ctl.labels || !ctl.labels.length) {
+        const ph = ctl.getAttribute('placeholder');
+        if (!ctl.getAttribute('aria-label') && ph) ctl.setAttribute('aria-label', ph);
+      }
+    });
+    // the consent box: its text is its label (implicit <label>); give the label an explicit tie too, never pre-check
+    root.querySelectorAll('label.rxb-consent').forEach(function (l) {
+      const cb = l.querySelector('input[type="checkbox"]');
+      if (cb && cb.id) { l.htmlFor = cb.id; cb.required = true; cb.setAttribute('aria-required', 'true'); }
+    });
+    // choice steps: a named group, the pick marked
+    const card = root.querySelector('.rxb-card') || root;
+    const titleEl = card.querySelector('.rxb-card-title, .rxb-success h3, h3');
+    const title = titleEl ? titleEl.textContent.trim() : '';
+    root.querySelectorAll('.rxb-options').forEach(function (g) {
+      g.setAttribute('role', 'group');
+      if (title && !g.getAttribute('aria-label')) g.setAttribute('aria-label', title);
+    });
+    root.querySelectorAll('.rxb-slots-grid').forEach(function (g) {
+      g.setAttribute('role', 'group');
+      const t = g.parentNode && g.parentNode.querySelector('.rxb-slots-title');
+      if (t) g.setAttribute('aria-label', t.textContent.trim());
+    });
+    root.querySelectorAll('button').forEach(function (b) {
+      b.type = 'button';
+      if (b.classList.contains('rxb-option-btn') || b.classList.contains('rxb-slot-btn') || (b.classList.contains('rxb-cal-day') && !b.disabled)) {
+        b.setAttribute('aria-pressed', b.classList.contains('selected') ? 'true' : 'false');
+      }
+    });
+    // errors → the field(s) they are about
+    const err = root.querySelector('.rxb-error');
+    if (err) {
+      err.id = err.id || 'rxb-error-msg';
+      errorTargets(err.textContent, card).forEach(function (el) {
+        el.setAttribute('aria-invalid', 'true');
+        const ids = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+        if (ids.indexOf(err.id) < 0) ids.push(err.id);
+        el.setAttribute('aria-describedby', ids.join(' '));
+      });
+    }
+    // the confirmation
+    const ok = root.querySelector('.rxb-success');
+    if (ok) ok.setAttribute('role', 'status');
+    // announce the step (and an error, or the booked date and time)
+    const c = state.confirmation;
+    if (ok && state.currentStep === STEPS.SUCCESS && c && c.type !== 'message' && (c.date || c.time)) {
+      announce('You\u2019re all set! Your ' + (c.service || 'appointment') + ' is booked for ' + [c.date, c.time].filter(Boolean).join(', ') + '.');
+    } else if (err) {
+      announce((title ? title + '. ' : '') + err.textContent.trim());
+    } else if (title) {
+      announce(title);
+    }
+  }
+
+  // v1.40 — ?service=… / ?customer=… skip the first steps (for an AI assistant or a link). Unknown values: ignored.
+  async function applyUrlPreselect() {
+    let service = null, customer = null;
+    try {
+      const q = new URLSearchParams(window.location.search);
+      service = String(q.get('service') || '').toLowerCase().trim();
+      customer = String(q.get('customer') || '').toLowerCase().trim();
+    } catch (e) { return; }
+    if (['repair', 'estimate', 'maintenance', 'message'].indexOf(service) < 0) return;
+    await handleAction({ currentTarget: { dataset: { action: 'select-service', value: service } } });
+    if (['new', 'existing'].indexOf(customer) >= 0) {
+      await handleAction({ currentTarget: { dataset: { action: 'select-customer-type', value: customer } } });
+    }
+  }
+
   function render() {
     if (!root) return;
     let html = '';
@@ -1085,6 +1223,7 @@
     }
     html += renderStep();
     root.innerHTML = html;
+    try { a11yEnhance(); } catch (e) { console.warn('[ROX Booking] a11y pass failed:', e && e.message); }   // v1.40
     attachEvents();
   }
 
@@ -1500,7 +1639,7 @@
       const clickable = isAvail && !isPast;
       const temp = state._weather && state._weather[dateStr];
       const tempHtml = temp ? `<span class="rxb-cal-temp">${temp}°</span>` : '';
-      daysHtml += `<button class="${cls}" ${clickable ? `data-action="select-date" data-value="${dateStr}"` : 'disabled'}>${d}${tempHtml}</button>`;
+      daysHtml += `<button class="${cls}" ${clickable ? `data-action="select-date" data-value="${dateStr}"` : 'disabled'} aria-label="${dateObj.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${clickable ? ' \u2014 times available' : ' \u2014 no openings'}">${d}${tempHtml}</button>`;   // v1.40
     }
 
     // Time slots for selected date
@@ -1563,7 +1702,7 @@
         const tentativeBannerHtml = isTentativeDay
           ? `<div style="background:#EFF6FF;border:1px solid #93C5FD;border-radius:8px;padding:12px 16px;margin-bottom:12px;font-size:14px;color:#1E3A8A;"><strong>\uD83D\uDCDE We\u2019ll confirm this time with you</strong> \u2014 ${tentativeNote}</div>`
           : '';
-        slotsHtml = `<div class="rxb-slots"><div class="rxb-slots-title">${isTentativeDay ? 'Requested day' : 'Available times'} for ${dayData.displayDate}</div>${tentativeBannerHtml}${isSaturdayRepair ? `<div style="background:#FFF7ED;border:1px solid #FDBA74;border-radius:8px;padding:12px 16px;margin-bottom:12px;font-size:14px;color:#9A3412;"><strong>\uD83D\uDCC5 Weekend Service Call</strong> \u2014 ${weekendFeeNote}</div>` : ''}<div class="rxb-slots-grid">${uniqueSlots.map(s => `<button class="rxb-slot-btn${state.data.selectedSlot && state.data.selectedSlot.start === s.start ? ' selected' : ''}" data-action="select-slot" data-idx="${s.originalIdx}">${shortLabel(s)}</button>`).join('')}</div></div>`;
+        slotsHtml = `<div class="rxb-slots"><div class="rxb-slots-title">${isTentativeDay ? 'Requested day' : 'Available times'} for ${dayData.displayDate}</div>${tentativeBannerHtml}${isSaturdayRepair ? `<div style="background:#FFF7ED;border:1px solid #FDBA74;border-radius:8px;padding:12px 16px;margin-bottom:12px;font-size:14px;color:#9A3412;"><strong>\uD83D\uDCC5 Weekend Service Call</strong> \u2014 ${weekendFeeNote}</div>` : ''}<div class="rxb-slots-grid">${uniqueSlots.map(s => `<button class="rxb-slot-btn${state.data.selectedSlot && state.data.selectedSlot.start === s.start ? ' selected' : ''}" data-action="select-slot" data-idx="${s.originalIdx}" aria-label="${escapeHtml(slotA11yLabel(s, dayData))}">${shortLabel(s)}</button>`).join('')}</div></div>`;
       }
     }
 
@@ -1912,7 +2051,7 @@
       if (isAvail && !isPast) cls += ' available';
       if (isSelected) cls += ' selected';
       const clickable = isAvail && !isPast;
-      daysHtml += `<button class="${cls}" ${clickable ? `data-action="select-date" data-value="${dateStr}"` : 'disabled'}>${d}</button>`;
+      daysHtml += `<button class="${cls}" ${clickable ? `data-action="select-date" data-value="${dateStr}"` : 'disabled'} aria-label="${dateObj.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${clickable ? ' \u2014 times available' : ' \u2014 no openings'}">${d}</button>`;   // v1.40
     }
 
     let slotsHtml = '';
@@ -1942,7 +2081,7 @@
           + `<div class="rxb-slots-title">Available times for ${dayData.displayDate}</div>`
           + `<div class="rxb-slots-grid">${uniqueSlots.map(s => {
               const selected = state.data.selectedSlot && state.data.selectedSlot.start && new Date(state.data.selectedSlot.start).getTime() === new Date(s.start).getTime();
-              return `<button class="rxb-slot-btn${selected ? ' selected' : ''}" data-action="select-slot" data-idx="${s.originalIdx}">${shortLabel(s)}</button>`;
+              return `<button class="rxb-slot-btn${selected ? ' selected' : ''}" data-action="select-slot" data-idx="${s.originalIdx}" aria-label="${escapeHtml(slotA11yLabel(s, dayData))}">${shortLabel(s)}</button>`;
             }).join('')}</div>`
           + `</div>`;
       }
@@ -3602,6 +3741,13 @@
     root = document.createElement('div');
     root.id = 'rox-booking-root';
     container.appendChild(root);
+    // v1.40 — one polite live region (visually hidden) for step titles, errors and the confirmation
+    liveRegion = document.createElement('div');
+    liveRegion.id = 'rox-booking-live';
+    liveRegion.setAttribute('aria-live', 'polite');
+    liveRegion.setAttribute('aria-atomic', 'true');
+    liveRegion.style.cssText = 'position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;';
+    container.appendChild(liveRegion);
     await loadTheme();
     injectStyles();
 
@@ -3677,6 +3823,7 @@
     // ── BOOKING MODE (default) ─────────────────────────────────────────
     await startSession();
     render();
+    try { await applyUrlPreselect(); } catch (e) { console.warn('[ROX Booking] URL preselect skipped:', e && e.message); }   // v1.40
 
     // ============================================
     // EXIT-INTENT CAPTURE
@@ -3699,9 +3846,9 @@
             <div style="font-size:32px;margin-bottom:12px;">\uD83D\uDCDE</div>
             <h3 style="margin:0 0 8px;font-size:20px;color:#1a1a1a;">Before you go!</h3>
             <p style="margin:0 0 20px;font-size:14px;color:#666;">Leave your info and our office will reach out to help you get scheduled.</p>
-            <input type="text" id="rxb-exit-first-name" placeholder="First name" autocomplete="given-name" value="${escapeHtml(state.data.firstName || (state.data.name ? state.data.name.split(/\s+/)[0] : ''))}" style="width:100%;padding:12px;border:1px solid #ddd;border-radius:8px;margin-bottom:8px;font-size:14px;box-sizing:border-box;">
-            <input type="text" id="rxb-exit-last-name" placeholder="Last name" autocomplete="family-name" value="${escapeHtml(state.data.lastName || (state.data.name ? state.data.name.split(/\s+/).slice(1).join(' ') : ''))}" style="width:100%;padding:12px;border:1px solid #ddd;border-radius:8px;margin-bottom:8px;font-size:14px;box-sizing:border-box;">
-            <input type="tel" id="rxb-exit-phone" placeholder="Phone number" value="${state.data.phone ? formatPhone(state.data.phone) : ''}" maxlength="14" style="width:100%;padding:12px;border:1px solid #ddd;border-radius:8px;margin-bottom:16px;font-size:14px;box-sizing:border-box;">
+            <input type="text" id="rxb-exit-first-name" placeholder="First name" aria-label="First name" autocomplete="given-name" value="${escapeHtml(state.data.firstName || (state.data.name ? state.data.name.split(/\s+/)[0] : ''))}" style="width:100%;padding:12px;border:1px solid #ddd;border-radius:8px;margin-bottom:8px;font-size:14px;box-sizing:border-box;">
+            <input type="text" id="rxb-exit-last-name" placeholder="Last name" aria-label="Last name" autocomplete="family-name" value="${escapeHtml(state.data.lastName || (state.data.name ? state.data.name.split(/\s+/).slice(1).join(' ') : ''))}" style="width:100%;padding:12px;border:1px solid #ddd;border-radius:8px;margin-bottom:8px;font-size:14px;box-sizing:border-box;">
+            <input type="tel" id="rxb-exit-phone" placeholder="Phone number" aria-label="Phone number" autocomplete="tel" value="${state.data.phone ? formatPhone(state.data.phone) : ''}" maxlength="14" style="width:100%;padding:12px;border:1px solid #ddd;border-radius:8px;margin-bottom:16px;font-size:14px;box-sizing:border-box;">
             <button id="rxb-exit-submit" style="width:100%;padding:14px;background:${THEME.colors.primary};color:white;border:none;border-radius:8px;font-size:16px;font-weight:600;cursor:pointer;margin-bottom:10px;">Have Us Call You</button>
             <button id="rxb-exit-close" style="width:100%;padding:10px;background:none;border:none;color:#999;font-size:13px;cursor:pointer;">No thanks, I'll call later</button>
           </div>
